@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maç Analizi</title>
+<style>
+  :root { --bg:#f4f6f8; --kart:#fff; --yazi:#1f2933; --mut:#616e7c; --cizgi:#d9e2ec; --ana:#0b7285; --r1:#e8590c; --r2:#1971c2; --top:#2b8a3e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--yazi); }
+  header { padding:14px 20px; background:var(--kart); border-bottom:1px solid var(--cizgi); display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  h1 { font-size:18px; margin:0 16px 0 0; }
+  main { padding:16px 20px; display:grid; gap:16px; grid-template-columns: 300px 1fr; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .kart { background:var(--kart); border:1px solid var(--cizgi); border-radius:10px; padding:14px; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  input, button { font:inherit; padding:6px 10px; border:1px solid var(--cizgi); border-radius:6px; background:#fff; }
+  button { cursor:pointer; } button.ana { background:var(--ana); color:#fff; border-color:var(--ana); }
+  #liste button { display:block; width:100%; text-align:left; margin:0 0 6px; }
+  #liste button.secili { border-color:var(--ana); background:#e3f4f6; }
+  .mut { color:var(--mut); font-size:12px; }
+  .ozetler { display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:14px; }
+  .ozet { background:var(--bg); border-radius:8px; padding:10px; }
+  .ozet b { display:block; font-size:22px; } .ozet span { color:var(--mut); font-size:12px; }
+  .ikili { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap:16px; }
+  @media (max-width: 1200px) { .ikili { grid-template-columns: 1fr; } }
+  canvas { width:100%; height:auto; display:block; background:#fff; border-radius:8px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  th, td { padding:5px 8px; border-bottom:1px solid var(--cizgi); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  .tablo { overflow-x:auto; }
+  #mesaj { color:#c92a2a; }
+  .lejant span { display:inline-flex; align-items:center; gap:5px; margin-right:12px; font-size:12px; color:var(--mut); }
+  .lejant i { width:14px; height:3px; display:inline-block; }
+  #olaylar { max-height:220px; overflow:auto; font-size:12.5px; margin:0; padding-left:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Maç Analizi</h1>
+  <label class="mut">Robot</label><input id="adres" value="192.168.43.1:8091" style="width:170px">
+  <button id="getir" class="ana">Kayıtları robottan getir</button>
+  <label><input type="file" id="dosya" accept=".csv" multiple style="display:none"><span class="mut" style="cursor:pointer;text-decoration:underline">veya bilgisayardaki CSV'leri aç</span></label>
+  <span id="mesaj"></span>
+</header>
+<main>
+  <section class="kart">
+    <h2>Kayıtlar</h2>
+    <div id="liste"><p class="mut">Bilgisayar robotun Wi-Fi'sine bağlıyken "Kayıtları robottan getir"e bas.
+      USB ile çektiysen (adb pull /sdcard/FIRST/mac_kayitlari) CSV dosyalarını aç.</p></div>
+  </section>
+  <section style="display:grid;gap:16px;min-width:0">
+    <div class="kart">
+      <h2 id="baslik">Maç seçilmedi</h2>
+      <div class="ozetler" id="ozetler"></div>
+      <div class="ikili">
+        <div>
+          <canvas id="saha" width="800" height="800"></canvas>
+          <div class="lejant" style="margin-top:6px"><span><i style="background:linear-gradient(90deg,#74c0fc,#0b3d91)"></i>rota (açık = başlangıç)</span><span><i style="background:var(--top);height:10px;width:10px;border-radius:50%"></i>top atıldı</span></div>
+        </div>
+        <div style="min-width:0">
+          <canvas id="grafik" width="1000" height="520"></canvas>
+          <div class="lejant" style="margin-top:6px"><span><i style="background:var(--r1)"></i>1. shooter RPM</span><span><i style="background:var(--r2)"></i>2. shooter RPM</span><span><i style="border-top:2px dashed #868e96;height:0"></i>hedef</span><span><i style="background:#2b8a3e33;height:10px"></i>besleme</span></div>
+          <h2 style="margin-top:14px">Olaylar</h2>
+          <ol id="olaylar"></ol>
+        </div>
+      </div>
+    </div>
+    <div class="kart">
+      <h2>Tüm maçlar (ozet.csv)</h2>
+      <div class="tablo" id="ozetTablo"><p class="mut">Robottan getirince burada her maç bir satır olarak görünür.</p></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const KARO = 609.6, YARI = 3 * KARO;
+const kayitlar = {};   // ad -> CSV metni
+let secili = null;
+
+try { const a = localStorage.getItem('macAnalizAdres'); if (a) $('adres').value = a; } catch (e) {}
+
+$('getir').onclick = async () => {
+  const adres = $('adres').value.trim();
+  try { localStorage.setItem('macAnalizAdres', adres); } catch (e) {}
+  mesaj('Bağlanıyor...');
+  try {
+    const r = await zamanli(`http://${adres}/kayitlar`);
+    const d = await r.json();
+    for (const f of d.dosyalar) {
+      if (!kayitlar[f.ad]) kayitlar[f.ad] = null;   // içerik tıklanınca yüklenir
+    }
+    ozetTablosu(d.ozet);
+    listeyiKur();
+    mesaj(d.dosyalar.length ? '' : 'Robotta henüz kayıt yok.');
+  } catch (e) {
+    mesaj('Robota bağlanılamadı. Bilgisayar robotun Wi-Fi\'sine bağlı mı? (' + e.message + ')');
+  }
+};
+
+$('dosya').onchange = async e => {
+  for (const f of e.target.files) {
+    const metin = await f.text();
+    if (f.name === 'ozet.csv') ozetTablosu(metin); else kayitlar[f.name] = metin;
+  }
+  listeyiKur();
+  const adlar = Object.keys(kayitlar).sort().reverse();
+  if (adlar.length) sec(adlar[0]);
+};
+
+function zamanli(url) {
+  const c = new AbortController(); setTimeout(() => c.abort(), 4000);
+  return fetch(url, { cache: 'no-store', signal: c.signal }).then(r => { if (!r.ok) throw new Error(r.status); return r; });
+}
+function mesaj(m) { $('mesaj').textContent = m; }
+
+function listeyiKur() {
+  const adlar = Object.keys(kayitlar).sort().reverse();
+  $('liste').innerHTML = '';
+  for (const ad of adlar) {
+    const b = document.createElement('button');
+    b.textContent = ad.replace('.csv', '').replace(/_/g, ' ');
+    if (ad === secili) b.className = 'secili';
+    b.onclick = () => sec(ad);
+    $('liste').appendChild(b);
+  }
+}
+
+async function sec(ad) {
+  secili = ad; listeyiKur();
+  if (kayitlar[ad] == null) {
+    try { kayitlar[ad] = await (await zamanli(`http://${$('adres').value.trim()}/kayit?ad=${encodeURIComponent(ad)}`)).text(); }
+    catch (e) { mesaj('Kayıt indirilemedi: ' + e.message); return; }
+  }
+  goster(ad, oku(kayitlar[ad]));
+}
+
+function oku(metin) {
+  const satirlar = metin.trim().split(/\r?\n/);
+  const basl = satirlar.shift().split(',');
+  return satirlar.map(s => {
+    const v = s.split(','), o = {};
+    basl.forEach((b, i) => o[b] = (b === 'asama' || b === 'olay') ? (v[i] || '') : +v[i]);
+    return o;
+  }).filter(o => !isNaN(o.t_sn));
+}
+
+function goster(ad, veri) {
+  $('baslik').textContent = ad.replace('.csv', '').replace(/_/g, ' ');
+  if (!veri.length) { $('ozetler').innerHTML = '<p class="mut">Kayıt boş.</p>'; return; }
+  const son = veri[veri.length - 1];
+  let yol = 0;
+  for (let i = 1; i < veri.length; i++) {
+    const d = Math.hypot(veri[i].x_mm - veri[i - 1].x_mm, veri[i].y_mm - veri[i - 1].y_mm);
+    if (d < 200) yol += d;
+  }
+  const hazirlar = [], olaylar = [];
+  let ates = 0, ilkTop = null;
+  for (const o of veri) {
+    if (!o.olay) continue;
+    for (const p of o.olay.split(' ')) {
+      if (p.startsWith('HAZIR_')) hazirlar.push(parseFloat(p.slice(6)));
+      if (p === 'ATES_BASLADI') ates++;
+      if (p.startsWith('TOP_') && ilkTop == null) ilkTop = o.t_sn;
+    }
+    olaylar.push(o);
+  }
+  const ort = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const kartlar = [
+    [son.t_sn.toFixed(1) + ' sn', 'süre'],
+    [son.top, 'atılan top (hız düşüşünden)'],
+    [ates, 'ateş (besleme başlangıcı)'],
+    [ilkTop == null ? '–' : ilkTop.toFixed(1) + ' sn', 'ilk top'],
+    [ort(hazirlar) == null ? '–' : ort(hazirlar).toFixed(2) + ' sn', 'shooter hazır olma (ort.)'],
+    [(yol / 1000).toFixed(1) + ' m', 'gidilen yol'],
+    [son.top && son.t_sn ? (son.top / son.t_sn * 60).toFixed(1) : '–', 'top / dakika'],
+    [(v => v == null ? '–' : v.toFixed(2) + ' V')(ort(veri.map(o => o.volt).filter(v => v > 0))), 'ortalama akü'],
+  ];
+  $('ozetler').innerHTML = kartlar.map(k => `<div class="ozet"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+  $('olaylar').innerHTML = olaylar.map(o => `<li><b>${o.t_sn.toFixed(1)} sn</b> — ${olayMetni(o.olay)}${o.asama ? ' <span class="mut">(' + kacis(o.asama) + ')</span>' : ''}</li>`).join('')
+    || '<li class="mut">Olay yok</li>';
+  sahaCiz(veri);
+  grafikCiz(veri);
+}
+
+function olayMetni(s) {
+  return s.split(' ').map(p => p === 'ATES_BASLADI' ? 'besleme başladı'
+    : p.startsWith('TOP_') ? p.slice(4) + '. top atıldı'
+    : p.startsWith('HAZIR_') ? 'shooter\'lar ' + p.slice(6) + '\'de hazır'
+    : p === 'FLOWER_ACIK' ? 'flower mek açıldı' : p === 'FLOWER_KAPALI' ? 'flower mek kapandı' : kacis(p)).join(', ');
+}
+function kacis(s) { return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+
+// ---------- Saha ----------
+function sahaCiz(veri) {
+  const c = $('saha'), g = c.getContext('2d'), W = c.width, k = 30, s = (W - 2 * k) / (2 * YARI);
+  const px = x => k + (x + YARI) * s, py = y => W - k - (y + YARI) * s;
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = '#e9ecef'; g.fillRect(k, k, W - 2 * k, W - 2 * k);
+  g.strokeStyle = '#ced4da'; g.lineWidth = 1;
+  for (let i = 1; i < 6; i++) {
+    const v = -YARI + i * KARO;
+    g.beginPath(); g.moveTo(px(v), py(-YARI)); g.lineTo(px(v), py(YARI)); g.stroke();
+    g.beginPath(); g.moveTo(px(-YARI), py(v)); g.lineTo(px(YARI), py(v)); g.stroke();
+  }
+  // Hive sepetleri ve kiriş (RED; BLUE 180 derece döndürülmüş)
+  const elem = [[-579, 49, -30, 561], [-579, -561, -30, -49], [-579, -30, 0, 30]];
+  for (const m of [1, -1]) {
+    g.fillStyle = m === 1 ? '#ffc9c9' : '#a5d8ff';
+    for (const [x1, y1, x2, y2] of elem) {
+      const a = [x1 * m, x2 * m].sort((p, q) => p - q), b = [y1 * m, y2 * m].sort((p, q) => p - q);
+      g.fillRect(px(a[0]), py(b[1]), (a[1] - a[0]) * s, (b[1] - b[0]) * s);
+    }
+    g.fillStyle = '#ffd43b';
+    for (const [x, y] of [[-KARO, YARI - 70], [-YARI + 70, -KARO]]) {
+      g.beginPath(); g.arc(px(x * m), py(y * m), 9, 0, 7); g.fill();
+    }
+  }
+  g.strokeStyle = '#495057'; g.lineWidth = 2; g.strokeRect(k, k, W - 2 * k, W - 2 * k);
+  // Rota: zamana göre açıktan koyuya
+  const T = veri[veri.length - 1].t_sn || 1;
+  g.lineWidth = 4; g.lineCap = 'round';
+  for (let i = 1; i < veri.length; i++) {
+    const a = veri[i - 1], b = veri[i];
+    if (Math.hypot(b.x_mm - a.x_mm, b.y_mm - a.y_mm) > 200) continue;
+    const f = b.t_sn / T;
+    g.strokeStyle = `rgb(${Math.round(116 - 105 * f)},${Math.round(192 - 131 * f)},${Math.round(252 - 107 * f)})`;
+    g.beginPath(); g.moveTo(px(a.x_mm), py(a.y_mm)); g.lineTo(px(b.x_mm), py(b.y_mm)); g.stroke();
+  }
+  // Toplar
+  g.fillStyle = '#2b8a3e';
+  for (const o of veri) if (o.olay.includes('TOP_')) { g.beginPath(); g.arc(px(o.x_mm), py(o.y_mm), 7, 0, 7); g.fill(); }
+  // Başlangıç / bitiş
+  const ilk = veri[0], son = veri[veri.length - 1];
+  g.font = 'bold 15px system-ui'; g.textAlign = 'center';
+  g.fillStyle = '#1f2933'; g.fillText('BAŞLA', px(ilk.x_mm), py(ilk.y_mm) - 12);
+  g.fillText('BİTİŞ', px(son.x_mm), py(son.y_mm) - 12);
+}
+
+// ---------- RPM grafiği ----------
+function grafikCiz(veri) {
+  const c = $('grafik'), g = c.getContext('2d'), W = c.width, H = c.height;
+  const sol = 60, sag = 15, ust = 15, alt = 40;
+  const T = Math.max(1, veri[veri.length - 1].t_sn);
+  const maxR = Math.max(1000, ...veri.map(o => Math.max(o.rpm1, o.rpm2, o.hedef1, o.hedef2))) * 1.1;
+  const px = t => sol + t / T * (W - sol - sag), py = r => H - alt - r / maxR * (H - ust - alt);
+  g.clearRect(0, 0, W, H);
+  // besleme bölgeleri
+  g.fillStyle = '#2b8a3e22';
+  for (let i = 1; i < veri.length; i++) if (veri[i].besliyor) g.fillRect(px(veri[i - 1].t_sn), ust, px(veri[i].t_sn) - px(veri[i - 1].t_sn) + 1, H - ust - alt);
+  // eksenler
+  g.strokeStyle = '#dee2e6'; g.fillStyle = '#616e7c'; g.font = '13px system-ui'; g.lineWidth = 1;
+  const adimR = maxR > 4000 ? 1000 : 500;
+  g.textAlign = 'right';
+  for (let r = 0; r <= maxR; r += adimR) { g.beginPath(); g.moveTo(sol, py(r)); g.lineTo(W - sag, py(r)); g.stroke(); g.fillText(r, sol - 6, py(r) + 4); }
+  g.textAlign = 'center';
+  const adimT = T > 60 ? 15 : T > 20 ? 5 : 2;
+  for (let t = 0; t <= T; t += adimT) g.fillText(t + ' sn', px(t), H - alt + 20);
+  const cizgi = (alan, renk, kesik) => {
+    g.strokeStyle = renk; g.lineWidth = kesik ? 1.5 : 2.2; g.setLineDash(kesik ? [6, 5] : []);
+    g.beginPath(); veri.forEach((o, i) => (i ? g.lineTo : g.moveTo).call(g, px(o.t_sn), py(o[alan]))); g.stroke();
+    g.setLineDash([]);
+  };
+  cizgi('hedef1', '#868e96', true); cizgi('hedef2', '#adb5bd', true);
+  cizgi('rpm1', getComputedStyle(document.body).getPropertyValue('--r1'));
+  cizgi('rpm2', getComputedStyle(document.body).getPropertyValue('--r2'));
+  g.fillStyle = '#2b8a3e';
+  for (const o of veri) if (o.olay.includes('TOP_')) { g.beginPath(); g.arc(px(o.t_sn), py(Math.min(o.rpm1, o.rpm2)), 5, 0, 7); g.fill(); }
+}
+
+// ---------- Tüm maçlar ----------
+function ozetTablosu(metin) {
+  if (!metin || !metin.trim()) return;
+  const s = metin.trim().split(/\r?\n/).map(x => x.split(','));
+  const ad = { dosya: 'Kayıt', mac: 'Maç', sure_sn: 'Süre (sn)', top: 'Top', ates_sayisi: 'Ateş', ilk_top_sn: 'İlk top (sn)',
+    ort_hazir_olma_sn: 'Hazır olma (sn)', yol_m: 'Yol (m)', ort_volt: 'Akü (V)' };
+  const b = s[0], satirlar = s.slice(1).reverse();
+  $('ozetTablo').innerHTML = '<table><thead><tr>' + b.filter(x => x !== 'dosya').map(x => `<th>${ad[x] || x}</th>`).join('') +
+    '</tr></thead><tbody>' + satirlar.map(r => '<tr>' + r.map((v, i) => b[i] === 'dosya' ? '' :
+      `<td>${b[i] === 'mac' ? kacis(v.replace(/_/g, ' ')) : (+v < 0 ? '–' : kacis(v))}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+}
+</script>
+</body>
+</html>

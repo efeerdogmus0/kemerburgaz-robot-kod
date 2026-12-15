@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kumanda - Tele-Op</title>
+<style>
+  :root { --bg: #f3f0e9; --teal: #0292b7; --teal-koyu: #027a99; --yazi: #1f2b44; --sonuk: #5b6478; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { width: 794px; height: 1123px; font-family: "Segoe UI", "Trebuchet MS", sans-serif; color: var(--yazi);
+         padding: 34px 38px 0; position: relative; overflow: hidden; }
+  .bant { background: var(--teal); color: #fff; font-weight: 800; letter-spacing: 3px; font-size: 25px;
+          padding: 9px 0 10px 150px; }
+  .bant.orta { display: table; margin: 0 auto; padding: 9px 30px 10px; font-size: 21px; }
+  p.metin { font-size: 12.6px; line-height: 1.5; text-align: justify; margin-top: 9px; }
+  .ust { margin-top: 14px; }
+  svg { display: block; margin: 8px auto 0; }
+  .etiket { font-size: 13px; fill: var(--yazi); }
+  .etiket .tus { font-weight: 800; fill: var(--teal-koyu); }
+  .not { font-size: 11.5px; color: var(--sonuk); text-align: center; margin-top: 2px; }
+  .strateji { margin-top: 22px; }
+  ol { margin: 14px 0 0 22px; font-size: 15px; line-height: 1.5; }
+  ol li { padding-left: 4px; margin-bottom: 5px; }
+  .giris { font-size: 15.5px; font-weight: 600; margin-top: 16px; }
+</style>
+</head>
+<body>
+  <div class="bant">KUMANDA - TELE-OP</div>
+
+  <div class="ust">
+    <p class="metin">BIOBUZZ 2026-27 sezonu için yazdığımız TeleOp kodu, sürüşü ve atışı sürücünün yükünü azaltacak şekilde
+      otomatikleştirir. Robot, goBILDA Pinpoint odometrisi sayesinde sahadaki konumunu ve açısını her an bilir. Sürüş saha
+      merkezlidir: robot hangi yöne bakarsa baksın, çubuğu ileri itmek robotu sürücüden uzağa götürür.</p>
+    <p class="metin">Atıcı sistemde iki ayrı shooter motoru vardır. Her motor kendi PIDF kontrolcüsüyle hedef devrini korur ve
+      akü voltajı düştüğünde gücü otomatik artırır. Sürücü maç içinde iki shooter'ın hedef devrini kumandadan 50 RPM'lik
+      adımlarla ayrı ayrı değiştirebilir.</p>
+    <p class="metin">Ateş tuşuna basıldığında robot önce kendi konumundan hive'a olan açıyı hesaplar ve kendiliğinden hedefe döner.
+      Feeder yalnızca iki shooter da hedef hızdayken ve robot hedefe 2 derece içinde bakarken çalışır. Böylece sürücü
+      hizalamakla uğraşmaz ve hiçbir top yanlış hızda ya da yanlış açıda atılmaz.</p>
+    <p class="metin">Kodun durum yönetimi atıcıyı KAPALI, HIZLANIYOR, HAZIR, ATEŞ ve TERS durumlarıyla tanımlar. Flower mekanizması
+      açıldığında intake otomatik olarak çalışmaya başlar. Ters tuşu ise sıkışan bir topu tek hareketle dışarı çıkarır.</p>
+  </div>
+
+  <svg width="718" height="330" viewBox="0 40 718 290">
+    <defs>
+      <linearGradient id="govde" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#5d6b86"/><stop offset="1" stop-color="#2c3447"/>
+      </linearGradient>
+      <radialGradient id="cubuk" cx="0.45" cy="0.4" r="0.6">
+        <stop offset="0" stop-color="#4a5468"/><stop offset="1" stop-color="#151a24"/>
+      </radialGradient>
+    </defs>
+
+    <g transform="translate(359,210) scale(0.82) translate(-359,-210)">
+    <!-- tetikler ve omuz tuşları -->
+    <rect x="236" y="62" width="62" height="34" rx="12" fill="#2a3142"/>
+    <rect x="420" y="62" width="62" height="34" rx="12" fill="#2a3142"/>
+    <text x="267" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="#cfd6e4">LT</text>
+    <text x="451" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="#cfd6e4">RT</text>
+    <rect x="226" y="94" width="86" height="20" rx="9" fill="#3a4357"/>
+    <rect x="406" y="94" width="86" height="20" rx="9" fill="#3a4357"/>
+    <text x="269" y="109" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e3e8f2">LB</text>
+    <text x="449" y="109" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e3e8f2">RB</text>
+
+    <!-- gövde -->
+    <path d="M 262,112 Q 359,100 456,112 C 492,117 512,134 522,172 L 548,292 Q 558,350 518,354 Q 488,356 468,316
+             L 450,282 Q 359,268 268,282 L 250,316 Q 230,356 200,354 Q 160,350 170,292 L 196,172 C 206,134 226,117 262,112 Z"
+          fill="url(#govde)" stroke="#1d2331" stroke-width="2"/>
+
+    <!-- D-pad -->
+    <circle cx="268" cy="178" r="34" fill="#232a39"/>
+    <path d="M 260,152 h16 v18 h18 v16 h-18 v18 h-16 v-18 h-18 v-16 h18 z" fill="#3c4660" stroke="#121620"/>
+
+    <!-- Back / Start / logo -->
+    <rect x="323" y="160" width="22" height="11" rx="5" fill="#1b202c"/>
+    <rect x="373" y="160" width="22" height="11" rx="5" fill="#1b202c"/>
+    <text x="334" y="155" text-anchor="middle" font-size="8" fill="#c5ccda">BACK</text>
+    <text x="384" y="155" text-anchor="middle" font-size="8" fill="#c5ccda">START</text>
+    <circle cx="359" cy="196" r="13" fill="#e9edf4" opacity="0.85"/>
+
+    <!-- düğmeler -->
+    <circle cx="450" cy="178" r="40" fill="#232a39"/>
+    <circle cx="450" cy="150" r="13" fill="#e8b81c"/><text x="450" y="155" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">Y</text>
+    <circle cx="422" cy="178" r="13" fill="#2f6fd6"/><text x="422" y="183" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">X</text>
+    <circle cx="478" cy="178" r="13" fill="#d8352d"/><text x="478" y="183" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">B</text>
+    <circle cx="450" cy="206" r="13" fill="#3fa046"/><text x="450" y="211" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">A</text>
+
+    <!-- çubuklar -->
+    <circle cx="315" cy="250" r="31" fill="#1b202c"/><circle cx="315" cy="250" r="22" fill="url(#cubuk)"/>
+    <circle cx="403" cy="250" r="31" fill="#1b202c"/><circle cx="403" cy="250" r="22" fill="url(#cubuk)"/>
+
+    </g>
+
+    <!-- çizgiler -->
+    <g stroke="#1f2b44" stroke-width="1.6" fill="none">
+      <polyline points="190,70 240,70 262,97"/>
+      <polyline points="190,123 250,123"/>
+      <polyline points="190,184 256,184"/>
+      <polyline points="190,228 262,228 300,215 338,178"/>
+      <polyline points="190,290 316,290 316,268"/>
+      <polyline points="528,70 478,70 456,97"/>
+      <polyline points="528,123 468,123"/>
+      <polyline points="528,159 454,159"/>
+      <polyline points="528,183 477,183"/>
+      <polyline points="528,208 454,208"/>
+      <polyline points="528,232 430,232 411,195"/>
+      <polyline points="528,290 401,290 401,268"/>
+    </g>
+    <g fill="#1f2b44">
+      <circle cx="262" cy="97" r="3"/><circle cx="250" cy="123" r="3"/><circle cx="256" cy="184" r="3"/>
+      <circle cx="338" cy="178" r="3"/><circle cx="316" cy="268" r="3"/>
+      <circle cx="456" cy="97" r="3"/><circle cx="468" cy="123" r="3"/><circle cx="454" cy="159" r="3"/>
+      <circle cx="477" cy="183" r="3"/><circle cx="454" cy="208" r="3"/><circle cx="411" cy="195" r="3"/>
+      <circle cx="401" cy="268" r="3"/>
+    </g>
+
+    <!-- sol etiketler -->
+    <g class="etiket" text-anchor="end">
+      <text x="184" y="66"><tspan class="tus">LT (basılı)</tspan></text>
+      <text x="184" y="83">ateş: hedefe dön + besle</text>
+      <text x="184" y="119"><tspan class="tus">LB</tspan></text>
+      <text x="184" y="136">intake aç / kapa</text>
+      <text x="184" y="180"><tspan class="tus">D-pad</tspan></text>
+      <text x="184" y="197">↑ açıyı · ↓ konumu sıfırla</text>
+      <text x="184" y="214">←/→ 2. shooter RPM −50/+50</text>
+      <text x="184" y="232"><tspan class="tus">Back</tspan></text>
+      <text x="184" y="249">saha / robot merkezli</text>
+      <text x="184" y="286"><tspan class="tus">Sol çubuk</tspan></text>
+      <text x="184" y="303">sürüş</text>
+    </g>
+    <!-- sağ etiketler -->
+    <g class="etiket" text-anchor="start">
+      <text x="534" y="66"><tspan class="tus">RT (basılı)</tspan></text>
+      <text x="534" y="83">hepsi ters: sıkışan top</text>
+      <text x="534" y="128"><tspan class="tus">RB</tspan> · shooter aç / kapa</text>
+      <text x="534" y="164"><tspan class="tus">Y</tspan> · 1. shooter RPM +50</text>
+      <text x="534" y="188"><tspan class="tus">B</tspan> · flower mek aç / kapa</text>
+      <text x="534" y="213"><tspan class="tus">A</tspan> · 1. shooter RPM −50</text>
+      <text x="534" y="237"><tspan class="tus">X (basılı)</tspan> · feeder elle</text>
+      <text x="534" y="295"><tspan class="tus">Sağ çubuk</tspan> · dönüş</text>
+    </g>
+  </svg>
+
+  <div class="strateji">
+    <div class="bant orta">TELE-OP STRATEJİMİZ</div>
+    <p class="giris">Tele-op periyodundaki stratejimizi belirledik.</p>
+    <ol>
+      <li>Robot insan oyuncudan ya da yerden eserleri flower mekanizması ve intake ile alır.</li>
+      <li>Belirlediğimiz atış noktalarından birine gidilir. Robot hedefe otomatik döndüğü için çizgiye hizalanmaya gerek kalmaz.</li>
+      <li>Shooter'lar yolda açılır ve hedef hıza ulaşır; ateş tuşuyla toplar art arda atılır.</li>
+      <li>Atıştan sonra shooter kapatılır ve yeni eserler için dönülür; uygun anlarda rakip atış alanında defans yapılır.</li>
+    </ol>
+  </div>
+</body>
+</html>

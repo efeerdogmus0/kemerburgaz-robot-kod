@@ -1,0 +1,7 @@
+.robota-kod-at-durum.json
+mac_kayitlari/
+akim_kayitlari/
+__pycache__/
+*.pyc
+.env
+.env.*

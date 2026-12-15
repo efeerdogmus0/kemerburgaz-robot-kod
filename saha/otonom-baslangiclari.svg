@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="800" viewBox="0 0 720 800" font-family="Segoe UI, Arial, sans-serif">
+<rect width="720" height="800" fill="#fff"/>
+<text x="360" y="32" font-size="20" font-weight="700" text-anchor="middle">Otonom baslangic noktalari (koddaki varsayilan planlar)</text>
+<rect x="60" y="60" width="600" height="600" fill="#9a9a9a" stroke="#333" stroke-width="3"/>
+<line x1="60" y1="60" x2="60" y2="660" stroke="#d62728" stroke-width="8"/>
+<line x1="660" y1="60" x2="660" y2="660" stroke="#1f5fd6" stroke-width="8"/>
+<line x1="160" y1="60" x2="160" y2="660" stroke="#bbb" stroke-width="1"/>
+<line x1="60" y1="160" x2="660" y2="160" stroke="#bbb" stroke-width="1"/>
+<line x1="260" y1="60" x2="260" y2="660" stroke="#bbb" stroke-width="1"/>
+<line x1="60" y1="260" x2="660" y2="260" stroke="#bbb" stroke-width="1"/>
+<line x1="360" y1="60" x2="360" y2="660" stroke="#bbb" stroke-width="1"/>
+<line x1="60" y1="360" x2="660" y2="360" stroke="#bbb" stroke-width="1"/>
+<line x1="460" y1="60" x2="460" y2="660" stroke="#bbb" stroke-width="1"/>
+<line x1="60" y1="460" x2="660" y2="460" stroke="#bbb" stroke-width="1"/>
+<line x1="560" y1="60" x2="560" y2="660" stroke="#bbb" stroke-width="1"/>
+<line x1="60" y1="560" x2="660" y2="560" stroke="#bbb" stroke-width="1"/>
+<rect x="265.0" y="268.0" width="90.1" height="84.0" fill="none" stroke="#d62728" stroke-width="2" stroke-dasharray="5 3"/>
+<rect x="265.0" y="368.0" width="90.1" height="84.0" fill="none" stroke="#d62728" stroke-width="2" stroke-dasharray="5 3"/>
+<rect x="364.9" y="268.0" width="90.1" height="84.0" fill="none" stroke="#1f5fd6" stroke-width="2" stroke-dasharray="5 3"/>
+<rect x="364.9" y="368.0" width="90.1" height="84.0" fill="none" stroke="#1f5fd6" stroke-width="2" stroke-dasharray="5 3"/>
+<rect x="60.0" y="160.0" width="50.0" height="100.0" fill="#d6272855" stroke="#d62728"/>
+<text x="90.0" y="220.0" font-size="11" fill="#fff" font-weight="700">LOAD</text>
+<rect x="610.0" y="460.0" width="50.0" height="100.0" fill="#1f5fd655" stroke="#1f5fd6"/>
+<text x="612.0" y="520.0" font-size="11" fill="#fff" font-weight="700">LOAD</text>
+<g transform="translate(323.5,622.5) rotate(-90)"><rect x="-37.5" y="-36.5" width="75.0" height="73.0" rx="4" fill="#d62728" fill-opacity="0.85" stroke="#111" stroke-width="2"/><polygon points="35.5,0 17.5,-11 17.5,11" fill="#fff"/><line x1="0" y1="0" x2="17.5" y2="0" stroke="#fff" stroke-width="3"/></g>
+<text x="323.5" y="627.5" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="0.7">1</text>
+<g transform="translate(97.5,523.5) rotate(0)"><rect x="-37.5" y="-36.5" width="75.0" height="73.0" rx="4" fill="#d62728" fill-opacity="0.85" stroke="#111" stroke-width="2"/><polygon points="35.5,0 17.5,-11 17.5,11" fill="#fff"/><line x1="0" y1="0" x2="17.5" y2="0" stroke="#fff" stroke-width="3"/></g>
+<text x="97.5" y="528.5" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="0.7">2</text>
+<g transform="translate(396.5,97.5) rotate(-270)"><rect x="-37.5" y="-36.5" width="75.0" height="73.0" rx="4" fill="#1f5fd6" fill-opacity="0.85" stroke="#111" stroke-width="2"/><polygon points="35.5,0 17.5,-11 17.5,11" fill="#fff"/><line x1="0" y1="0" x2="17.5" y2="0" stroke="#fff" stroke-width="3"/></g>
+<text x="396.5" y="102.5" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="0.7">1</text>
+<g transform="translate(622.5,196.5) rotate(-180)"><rect x="-37.5" y="-36.5" width="75.0" height="73.0" rx="4" fill="#1f5fd6" fill-opacity="0.85" stroke="#111" stroke-width="2"/><polygon points="35.5,0 17.5,-11 17.5,11" fill="#fff"/><line x1="0" y1="0" x2="17.5" y2="0" stroke="#fff" stroke-width="3"/></g>
+<text x="622.5" y="201.5" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="0.7">2</text>
+<text x="360" y="690" font-size="15" text-anchor="middle" fill="#666" font-weight="600">Seyirci (Audience)</text>
+<text x="30" y="370" font-size="14" fill="#d62728" font-weight="700" transform="rotate(-90 30 370)" text-anchor="middle">RED duvari</text>
+<text x="690" y="370" font-size="14" fill="#1f5fd6" font-weight="700" transform="rotate(90 690 370)" text-anchor="middle">BLUE duvari</text>
+<text x="60" y="722" font-size="13" fill="#222">Beyaz ok = robotun onu (shooter tarafi). Kare icindeki sayi = otonom numarasi.</text>
+<text x="60" y="742" font-size="13" fill="#222">RED 1: alt duvar, merkezin hemen solu, arkasi alt duvara yasli, yuzu YUKARI.</text>
+<text x="60" y="762" font-size="13" fill="#222">RED 2: sol (red) duvar, alt taraf, arkasi duvara yasli, yuzu SAGA; sag kenari 1. cizgide.</text>
+<text x="60" y="782" font-size="13" fill="#222">BLUE 1 / BLUE 2: ayni noktalarin saha merkezine gore 180 derece donmus hali.</text>
+</svg>
