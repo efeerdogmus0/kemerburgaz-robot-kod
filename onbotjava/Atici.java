@@ -73,7 +73,7 @@ public class Atici {
     // ----------------------------------------
 
     /** Bir shooter motoru ve onun hız kontrolü. */
-    private static class Volan {
+    static final class Volan {
         final String ad;
         /** Konfigürasyondaki adı (akım değerini AkimKaydi'den almak için). */
         final String cfg;
@@ -101,7 +101,7 @@ public class Atici {
             double hata = hedef - rpm;
             // I bölgesi: hızlanırken / atış düşüşünde integral birikmesin (aşma yapar);
             // yalnızca hedefe yakınken kalan küçük farkı kapatır.
-            if (Math.abs(hata) < I_BOLGE_RPM) integral += hata * dt;
+            if (PcKontrol.kI > 0 && Math.abs(hata) < I_BOLGE_RPM) integral += hata * dt;
             else integral = 0;
             if (PcKontrol.kI > 0) {
                 double sinir = 0.1 / PcKontrol.kI;
@@ -425,42 +425,40 @@ public class Atici {
         private static final double GECIKME_TOLERANSI_SN = 0.20;
         private static final double GERI_SN = 0.12;
         private static final double ILERI_SN = 0.50;
-        private static final double TOP_GECISI_DUSUS_RPM = 90;
-        private static final double YENIDEN_KUR_RPM = 50;
-
+        private static final int MAX_DENEME = 3;
         enum Asama { NORMAL, GERI, ILERI }
 
         private Asama asama = Asama.NORMAL;
         private double sure;
-        private boolean dususte;
+        private int deneme;
 
-        Asama guncelle(double dt, double rpmFarki) {
-            if (rpmFarki < YENIDEN_KUR_RPM) dususte = false;
-            if (!dususte && rpmFarki >= TOP_GECISI_DUSUS_RPM) {
-                dususte = true;
-                asama = Asama.NORMAL;
-                sure = 0;
-                return asama;
-            }
-
-            sure += Math.min(dt, 0.05);
-            switch (asama) {
-                case NORMAL:
-                    if (sure >= TOP_ARASI_SN + GECIKME_TOLERANSI_SN) gec(Asama.GERI);
-                    break;
-                case GERI:
-                    if (sure >= GERI_SN) gec(Asama.ILERI);
-                    break;
-                case ILERI:
-                    if (sure >= ILERI_SN) gec(Asama.GERI);
-                    break;
+        Asama guncelle(double dt) {
+            if (asama == Asama.NORMAL && deneme >= MAX_DENEME) return asama;
+            sure += dt;
+            if (asama == Asama.GERI) {
+                if (sure >= GERI_SN) gec(Asama.ILERI);
+            } else {
+                double bekleme = asama == Asama.ILERI ? ILERI_SN : TOP_ARASI_SN + GECIKME_TOLERANSI_SN;
+                if (sure >= bekleme) {
+                    if (deneme < MAX_DENEME) {
+                        deneme++;
+                        gec(Asama.GERI);
+                    } else {
+                        beklet();
+                    }
+                }
             }
             return asama;
         }
 
-        void sifirla() {
+        // Nişan veya hız beklerken yarım kalan darbeyi iptal et, hakkı yenileme.
+        void beklet() {
             gec(Asama.NORMAL);
-            dususte = false;
+        }
+
+        void sifirla() {
+            deneme = 0;
+            beklet();
         }
 
         private void gec(Asama yeniAsama) {
@@ -554,25 +552,20 @@ public class Atici {
                 boolean besle = besliyor && !beslemeBeklet;
                 if (besle) {
                     fGuc = PcKontrol.feederGucu;
+                    if (fGuc > 0) atisSay(hedefA, hedefB);
+                    else sayac.sifirla();
                     if (kurtarmaIzinli && !sonFeederManuel && iGuc > 0 && fGuc > 0) {
-                        // Kurtarma zamanlayıcısı ilk düşüşte, sayaç ise toparlanmada tetiklenir.
-                        double rpmFarki = NEKTAR_SHOOTER_KAPALI ? hedefA - shooterA.rpm
-                                : Math.max(hedefA - shooterA.rpm, hedefB - shooterB.rpm);
-                        kurtarma = intakeKurtarma.guncelle(dt, rpmFarki);
+                        kurtarma = intakeKurtarma.guncelle(dt);
                         if (kurtarma == IntakeKurtarma.Asama.GERI) {
                             iGuc = -Math.min(iGuc, INTAKE_KURTARMA_GERI_GUC);
                             fGuc = 0;
                         }
                     } else {
-                        intakeKurtarma.sifirla();
+                        intakeKurtarma.beklet();
                     }
                 } else {
-                    intakeKurtarma.sifirla();
-                }
-                if (besle && fGuc > 0) {
-                    atisSay(hedefA, hedefB);
-                } else {
                     sayac.sifirla();
+                    intakeKurtarma.beklet();
                 }
                 durum = kurtarma == IntakeKurtarma.Asama.GERI ? "ATES - INTAKE KURTARMA: GERI"
                         : kurtarma == IntakeKurtarma.Asama.ILERI ? "ATES - INTAKE KURTARMA: ILERI"
@@ -617,7 +610,7 @@ public class Atici {
     }
 
     // Son dörtlü kayıtta ardışık dipler arasında en küçük yükseliş 41 RPM.
-    // Sadece telemetri için tahmin. Besleme kararını bu sayaç vermez.
+    // Tahmini top geçişi kurtarma zamanlayıcısını yeniler.
     static final class RpmCukuru {
         private static final double MIN_DUSUS = 90;
         private static final double MIN_YUKSELIS = 35;
@@ -654,6 +647,7 @@ public class Atici {
         double fark = hedefA - shooterA.rpm;
         if (!NEKTAR_SHOOTER_KAPALI) fark = Math.max(fark, hedefB - shooterB.rpm);
         if (sayac.guncelle(hedefA - fark, hedefA)) {
+            intakeKurtarma.sifirla();
             atisSayisi++;
             sonDusus = sayac.sonDusus;
         }
@@ -706,7 +700,7 @@ public class Atici {
                 intakeAcik ? (flowerAcik ? "ACIK (flower ile acildi)" : "ACIK") : "kapali", INTAKE_NORMAL_GUC * 100,
                 PcKontrol.intakeGucu * 100, akimMetni("intake", intake),
                 PcKontrol.feederGucu * 100, akimMetni("feeder", feeder)));
-        sb.append(String.format("Atis     : %d top%s\n", atisSayisi,
+        sb.append(String.format("Atis     : %d top (RPM tahmini)%s\n", atisSayisi,
                 atisSayisi > 0 ? String.format("   son atista hiz %.0f RPM dustu", sonDusus) : ""));
         sb.append(String.format("Aku      : %.2f V\n", volt));
         sb.append(String.format("Akim     : Control Hub %.1f A, Expansion Hub %.1f A  (en yuksek %.1f / %.1f A)\n",

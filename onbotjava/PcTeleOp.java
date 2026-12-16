@@ -83,8 +83,7 @@ public class PcTeleOp extends OpMode {
         g.ters = PcKontrol.basili("KeyV");
         g.baglanti = PcKontrol.komutTaze();
 
-        // Sayfa 1 sn'den uzun koptuysa intake'i de kapat.
-        if (PcKontrol.komutYasiMs() > 1000 && robot.atici != null) {
+        if (!g.baglanti && robot.atici != null) {
             robot.atici.intakeKapat();
         }
 

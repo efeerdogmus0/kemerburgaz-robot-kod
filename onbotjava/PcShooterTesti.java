@@ -25,7 +25,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
  * 2) TOP ATMA
  *    T  ateş modu aç/kapa: shooter açılır; hız hedefe ulaşınca (hedef - hazır toleransı)
  *       feeder + intake çalışır. Top çıkınca hız düşer (hedef - top çıktı eşiği altına);
- *       feeder durur, atış sayılır, hız toparlanınca tekrar besler.
+ *       feeder durur, atış sayacı RPM çukurunu izler, hız toparlanınca tekrar besler.
  *    I  intake aç/kapa        V  shooter + feeder + intake ters (basılı)
  *    H  feeder tek başına ileri (basılı)
  *    Feeder ve intake gücü, hazır toleransı ve top çıktı eşiği sayfadan ayarlanır.
@@ -36,11 +36,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 public class PcShooterTesti extends OpMode {
 
     // ---------------- AYARLA ----------------
-    private static final double TIK_PER_TUR = 28.0;   // goBILDA 6000 RPM (1:1)
     /** Shooter topu atan yönde dönmüyorsa çevir. */
     private static final DcMotorSimple.Direction SHOOTER_YON = Atici.SHOOTER2_YON;
-    /** Shooter doğru dönerken RPM eksi okunuyorsa true yap (kablo ters lehimliyse). */
-    private static final boolean ENKODER_TERS = false;
     private static final DcMotorSimple.Direction INTAKE_YON = Atici.INTAKE_YON;
     private static final DcMotorSimple.Direction FEEDER_YON = Atici.FEEDER_YON;
     private static final double TERS_SHOOTER_GUC = 0.4;
@@ -57,8 +54,9 @@ public class PcShooterTesti extends OpMode {
     private boolean shooterAcik, atesModu, maxTest, intakeAcik;
     private boolean besliyor;
     private double rpm, tepeRpm, tepeVolt, volt = 12;
-    private double integral, oncekiRpm, sonHedef = -1;
-    private double pTerim, iTerim, dTerim, fTerim, shooterGuc;
+    private Atici.Volan volan;
+    private double sonHedef = -1;
+    private double shooterGuc;
     private double hazirOlmaSuresi = -1;
 
     // Atış istatistikleri
@@ -75,6 +73,7 @@ public class PcShooterTesti extends OpMode {
         intake = hardwareMap.get(DcMotorEx.class, "intake");
         feeder = hardwareMap.get(DcMotorEx.class, "feeder");
         shooter.setDirection(SHOOTER_YON);
+        volan = new Atici.Volan("Shooter", "shooter2", shooter, Atici.SHOOTER2_ENKODER_TERS);
         intake.setDirection(INTAKE_YON);
         feeder.setDirection(FEEDER_YON);
         DcMotorEx[] hepsi = {shooter, intake, feeder};
@@ -87,7 +86,7 @@ public class PcShooterTesti extends OpMode {
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         feeder.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         aku = hardwareMap.voltageSensor.iterator().next();
-        volt = aku.getVoltage();
+        volt = Math.max(7, aku.getVoltage());
         PcKontrol.pidAyarlariniGoster = true;
         PcKontrol.basilanlariTemizle();
         PcKontrol.durumYaz("Shooter testi hazir (Expansion Hub 1, 2, 3). START'a bas.");
@@ -103,20 +102,16 @@ public class PcShooterTesti extends OpMode {
     public void loop() {
         double dt = Math.max(0.001, Math.min(sayac.seconds(), 0.1));
         sayac.reset();
-        tuslariIsle();
+        boolean baglanti = PcKontrol.komutTaze();
+        if (baglanti) tuslariIsle();
+        else PcKontrol.basilanlariTemizle();
 
         if (voltSayac.seconds() > 0.25) {
             volt = Math.max(7, aku.getVoltage());
             voltSayac.reset();
         }
-        double hamRpm = shooter.getVelocity() / TIK_PER_TUR * 60.0;
-        if (ENKODER_TERS) {
-            hamRpm = -hamRpm;
-        }
-        rpm += (hamRpm - rpm) * 0.5;
-
-        // Sayfa bağlantısı 1 sn'den uzun koptuysa her şeyi kapat.
-        boolean baglanti = PcKontrol.komutYasiMs() <= 1000;
+        volan.olc();
+        rpm = volan.rpm;
         if (!baglanti) {
             shooterAcik = false;
             atesModu = false;
@@ -148,12 +143,13 @@ public class PcShooterTesti extends OpMode {
             if (hedef != sonHedef) {
                 atisSayaci.sifirla();
                 toparlaniyor = false;
+                volan.sifirla();
                 sonHedef = hedef;
                 hazirSayac.reset();
                 hazirOlmaSuresi = -1;
                 besliyor = false;
             }
-            sGuc = pidf(hedef, dt);
+            sGuc = volan.pidf(hedef, dt, volt, PcKontrol.kF);
             boolean hazir = hedef > 0 && rpm >= hedef - PcKontrol.hazirTolerans;
             if (hazir && hazirOlmaSuresi < 0) {
                 hazirOlmaSuresi = hazirSayac.seconds();
@@ -173,6 +169,7 @@ public class PcShooterTesti extends OpMode {
                     toparlanmaSayac.reset();
                 }
                 if ((besliyor || toparlaniyor) && atisSayaci.guncelle(rpm, hedef)) {
+                    intakeKurtarma.sifirla();
                     atisSayisi++;
                 }
                 if (besliyor) {
@@ -191,12 +188,13 @@ public class PcShooterTesti extends OpMode {
         }
 
         if (!atesModu || ters || !shooterAcik) {
+            intakeKurtarma.sifirla();
             atisSayaci.sifirla();
             toparlaniyor = false;
         }
         boolean feederManuel = baglanti && !ters && PcKontrol.basili("KeyH");
         if (!ters && !feederManuel && atesModu && besliyor && fGuc > 0 && iGuc > 0) {
-            Atici.IntakeKurtarma.Asama kurtarma = intakeKurtarma.guncelle(dt, hedef - rpm);
+            Atici.IntakeKurtarma.Asama kurtarma = intakeKurtarma.guncelle(dt);
             if (kurtarma == Atici.IntakeKurtarma.Asama.GERI) {
                 iGuc = -Math.min(iGuc, Atici.INTAKE_KURTARMA_GERI_GUC);
                 fGuc = 0;
@@ -205,7 +203,7 @@ public class PcShooterTesti extends OpMode {
                 mod = "ATES - INTAKE KURTARMA: ILERI";
             }
         } else {
-            intakeKurtarma.sifirla();
+            intakeKurtarma.beklet();
         }
 
         // H basılıyken feeder tek başına ileri döner (yön ve güç kontrolü için).
@@ -266,29 +264,9 @@ public class PcShooterTesti extends OpMode {
         }
     }
 
-    /** güç = (kF*hedef + kP*hata + kI*∫hata + kD*türev) * 12V / akü; katsayılar sayfadan. */
-    private double pidf(double hedef, double dt) {
-        double hata = hedef - rpm;
-        integral += hata * dt;
-        if (PcKontrol.kI > 0) {
-            double sinir = 0.3 / PcKontrol.kI;
-            integral = Math.max(-sinir, Math.min(sinir, integral));
-        }
-        double turev = oncekiRpm == 0 ? 0 : -(rpm - oncekiRpm) / dt;
-        oncekiRpm = rpm;
-        fTerim = PcKontrol.kF * hedef;
-        pTerim = PcKontrol.kP * hata;
-        iTerim = PcKontrol.kI * integral;
-        dTerim = PcKontrol.kD * turev;
-        double g = (fTerim + pTerim + iTerim + dTerim) * NOMINAL_VOLT / volt;
-        return Math.max(0, Math.min(1, g));   // volan frenlenmez
-    }
-
     private void pidSifirla() {
-        integral = 0;
-        oncekiRpm = 0;
+        volan.sifirla();
         sonHedef = -1;
-        pTerim = iTerim = dTerim = fTerim = 0;
     }
 
     private void durumYaz(String mod, double hedef) {
@@ -302,7 +280,7 @@ public class PcShooterTesti extends OpMode {
         if (shooterAcik) {
             sb.append(String.format("Hata      : %+.0f RPM (%+.1f%%)\n", rpm - hedef,
                     hedef > 0 ? (rpm - hedef) / hedef * 100 : 0));
-            sb.append(String.format("PIDF      : P %+.3f  I %+.3f  D %+.3f  F %.3f\n", pTerim, iTerim, dTerim, fTerim));
+            sb.append(String.format("PIDF      : P %+.3f  I %+.3f  D %+.3f  F %.3f\n", volan.p, volan.i, volan.d, volan.f));
             sb.append(String.format("Hazir     : %s\n", hazirOlmaSuresi < 0
                     ? "bekleniyor" : String.format("%.2f sn'de hedefe ulasti", hazirOlmaSuresi)));
         }

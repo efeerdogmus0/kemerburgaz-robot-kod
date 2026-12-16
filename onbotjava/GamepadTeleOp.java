@@ -242,7 +242,10 @@ public abstract class GamepadTeleOp extends OpMode {
             g.baglanti = PcKontrol.pcGamepadTaze();   // sayfa koptuysa dur
             double hiz = NORMAL_HIZ;
             if (PcKontrol.gpBasildi(PcKontrol.GP_R1)) shooterAcik = !shooterAcik;
-            if (pcYas > 1000) shooterAcik = false;   // sayfa koptuysa shooter kapansın
+            if (!g.baglanti) {
+                shooterAcik = false;
+                if (robot.atici != null) robot.atici.intakeKapat();
+            }
             g.ileri = sekil(-PcKontrol.gpLy) * hiz;
             g.yan = sekil(PcKontrol.gpLx) * hiz;
             g.donus = sekilDonus(PcKontrol.gpRx) * hiz * PcKontrol.teleDonusOrani;
