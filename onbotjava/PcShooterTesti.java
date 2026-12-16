@@ -63,8 +63,10 @@ public class PcShooterTesti extends OpMode {
 
     // Atış istatistikleri
     private int atisSayisi;
-    private double sonDusus, sonToparlanma = -1, enDusukBuAtis;
+    private final Atici.RpmCukuru atisSayaci = new Atici.RpmCukuru();
+    private double sonToparlanma = -1;
     private boolean toparlaniyor;
+    private final Atici.IntakeKurtarma intakeKurtarma = new Atici.IntakeKurtarma();
     private String mesaj = "";
 
     @Override
@@ -114,13 +116,14 @@ public class PcShooterTesti extends OpMode {
         rpm += (hamRpm - rpm) * 0.5;
 
         // Sayfa bağlantısı 1 sn'den uzun koptuysa her şeyi kapat.
-        if (PcKontrol.komutYasiMs() > 1000) {
+        boolean baglanti = PcKontrol.komutYasiMs() <= 1000;
+        if (!baglanti) {
             shooterAcik = false;
             atesModu = false;
             maxTest = false;
             intakeAcik = false;
         }
-        boolean ters = PcKontrol.basili("KeyV");
+        boolean ters = baglanti && PcKontrol.basili("KeyV");
         double hedef = PcKontrol.hedefRpm;
 
         double sGuc = 0, fGuc = 0;
@@ -143,6 +146,8 @@ public class PcShooterTesti extends OpMode {
             }
         } else if (shooterAcik) {
             if (hedef != sonHedef) {
+                atisSayaci.sifirla();
+                toparlaniyor = false;
                 sonHedef = hedef;
                 hazirSayac.reset();
                 hazirOlmaSuresi = -1;
@@ -162,16 +167,13 @@ public class PcShooterTesti extends OpMode {
                         toparlaniyor = false;
                     }
                 } else if (besliyor && rpm < hedef - PcKontrol.dususEsigi) {
-                    // Top çıktı: hız düştü.
+                    // Büyük düşüşte beslemeyi beklet. Sayım ayrı yapılır.
                     besliyor = false;
-                    atisSayisi++;
-                    enDusukBuAtis = rpm;
                     toparlaniyor = true;
                     toparlanmaSayac.reset();
                 }
-                if (toparlaniyor) {
-                    enDusukBuAtis = Math.min(enDusukBuAtis, rpm);
-                    sonDusus = hedef - enDusukBuAtis;
+                if ((besliyor || toparlaniyor) && atisSayaci.guncelle(rpm, hedef)) {
+                    atisSayisi++;
                 }
                 if (besliyor) {
                     fGuc = PcKontrol.feederGucu;
@@ -188,8 +190,26 @@ public class PcShooterTesti extends OpMode {
             pidSifirla();
         }
 
+        if (!atesModu || ters || !shooterAcik) {
+            atisSayaci.sifirla();
+            toparlaniyor = false;
+        }
+        boolean feederManuel = baglanti && !ters && PcKontrol.basili("KeyH");
+        if (!ters && !feederManuel && atesModu && besliyor && fGuc > 0 && iGuc > 0) {
+            Atici.IntakeKurtarma.Asama kurtarma = intakeKurtarma.guncelle(dt, hedef - rpm);
+            if (kurtarma == Atici.IntakeKurtarma.Asama.GERI) {
+                iGuc = -Math.min(iGuc, Atici.INTAKE_KURTARMA_GERI_GUC);
+                fGuc = 0;
+                mod = "ATES - INTAKE KURTARMA: GERI";
+            } else if (kurtarma == Atici.IntakeKurtarma.Asama.ILERI) {
+                mod = "ATES - INTAKE KURTARMA: ILERI";
+            }
+        } else {
+            intakeKurtarma.sifirla();
+        }
+
         // H basılıyken feeder tek başına ileri döner (yön ve güç kontrolü için).
-        if (!ters && PcKontrol.basili("KeyH")) {
+        if (feederManuel) {
             fGuc = PcKontrol.feederGucu;
             mod = mod + " + FEEDER (H)";
         }
@@ -288,9 +308,9 @@ public class PcShooterTesti extends OpMode {
         }
         sb.append(String.format("Intake    : %s (guc %.2f)   Feeder guc %.2f\n",
                 intakeAcik ? "ACIK" : "kapali", PcKontrol.intakeGucu, PcKontrol.feederGucu));
-        sb.append(String.format("Atis      : %d top", atisSayisi));
+        sb.append(String.format("Atis      : %d top (RPM tahmini)", atisSayisi));
         if (atisSayisi > 0) {
-            sb.append(String.format("   son atista hiz %.0f RPM dustu", sonDusus));
+            sb.append(String.format("   son atista hiz %.0f RPM dustu", atisSayaci.sonDusus));
             if (sonToparlanma >= 0) {
                 sb.append(String.format(", %.2f sn'de toparlandi", sonToparlanma));
             }

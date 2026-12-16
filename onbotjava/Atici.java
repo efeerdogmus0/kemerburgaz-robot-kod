@@ -179,8 +179,8 @@ public class Atici {
 
     // Atış istatistikleri (feeder durmasa da hız düşüşlerinden sayılır)
     private int atisSayisi;
-    private boolean dususte;
-    private double sonDusus, enDusukBuAtis;
+    private final RpmCukuru sayac = new RpmCukuru();
+    private double sonDusus;
 
     public Atici(HardwareMap hw) {
         // Her OpMode atış noktası testi KAPALI başlar (TeleOp'ta açık kalan test RPM'i otonoma geçmesin).
@@ -417,6 +417,57 @@ public class Atici {
 
     private boolean sonNisanHazir = true;
     private boolean sonFeederManuel = false;
+    private final IntakeKurtarma intakeKurtarma = new IntakeKurtarma();
+    static final double INTAKE_KURTARMA_GERI_GUC = 0.55;
+
+    static final class IntakeKurtarma {
+        private static final double TOP_ARASI_SN = 0.50;
+        private static final double GECIKME_TOLERANSI_SN = 0.20;
+        private static final double GERI_SN = 0.12;
+        private static final double ILERI_SN = 0.50;
+        private static final double TOP_GECISI_DUSUS_RPM = 90;
+        private static final double YENIDEN_KUR_RPM = 50;
+
+        enum Asama { NORMAL, GERI, ILERI }
+
+        private Asama asama = Asama.NORMAL;
+        private double sure;
+        private boolean dususte;
+
+        Asama guncelle(double dt, double rpmFarki) {
+            if (rpmFarki < YENIDEN_KUR_RPM) dususte = false;
+            if (!dususte && rpmFarki >= TOP_GECISI_DUSUS_RPM) {
+                dususte = true;
+                asama = Asama.NORMAL;
+                sure = 0;
+                return asama;
+            }
+
+            sure += Math.min(dt, 0.05);
+            switch (asama) {
+                case NORMAL:
+                    if (sure >= TOP_ARASI_SN + GECIKME_TOLERANSI_SN) gec(Asama.GERI);
+                    break;
+                case GERI:
+                    if (sure >= GERI_SN) gec(Asama.ILERI);
+                    break;
+                case ILERI:
+                    if (sure >= ILERI_SN) gec(Asama.GERI);
+                    break;
+            }
+            return asama;
+        }
+
+        void sifirla() {
+            gec(Asama.NORMAL);
+            dususte = false;
+        }
+
+        private void gec(Asama yeniAsama) {
+            asama = yeniAsama;
+            sure = 0;
+        }
+    }
 
     /**
      * @param nisanHazir robot hedefe döndü mü; feeder ancak shooter'lar hızdayken VE nişan
@@ -424,7 +475,7 @@ public class Atici {
      */
     public void guncelle(double dt, boolean shooterIstek, boolean ates, boolean ters, boolean baglanti,
                          boolean nisanHazir) {
-        guncelle(dt, shooterIstek, ates, ters, baglanti, nisanHazir, false);
+        guncelle(dt, shooterIstek, ates, ters, baglanti, nisanHazir, false, false);
     }
 
     /**
@@ -433,6 +484,11 @@ public class Atici {
      */
     public void guncelle(double dt, boolean shooterIstek, boolean ates, boolean ters, boolean baglanti,
                          boolean nisanHazir, boolean feederManuel) {
+        guncelle(dt, shooterIstek, ates, ters, baglanti, nisanHazir, feederManuel, true);
+    }
+
+    private void guncelle(double dt, boolean shooterIstek, boolean ates, boolean ters, boolean baglanti,
+                          boolean nisanHazir, boolean feederManuel, boolean kurtarmaIzinli) {
         sonNisanHazir = nisanHazir;
         sonFeederManuel = feederManuel && baglanti && !ters;
         if (dt <= 0) dt = 0.02;
@@ -454,6 +510,7 @@ public class Atici {
         double hedefB = hedef2();
         double aGuc = 0, bGuc = 0, fGuc = 0;
         double iGuc = intakeAcik ? INTAKE_NORMAL_GUC : 0;
+        IntakeKurtarma.Asama kurtarma = IntakeKurtarma.Asama.NORMAL;
 
         if (!baglanti) {
             iGuc = 0;
@@ -497,17 +554,37 @@ public class Atici {
                 boolean besle = besliyor && !beslemeBeklet;
                 if (besle) {
                     fGuc = PcKontrol.feederGucu;
+                    if (kurtarmaIzinli && !sonFeederManuel && iGuc > 0 && fGuc > 0) {
+                        // Kurtarma zamanlayıcısı ilk düşüşte, sayaç ise toparlanmada tetiklenir.
+                        double rpmFarki = NEKTAR_SHOOTER_KAPALI ? hedefA - shooterA.rpm
+                                : Math.max(hedefA - shooterA.rpm, hedefB - shooterB.rpm);
+                        kurtarma = intakeKurtarma.guncelle(dt, rpmFarki);
+                        if (kurtarma == IntakeKurtarma.Asama.GERI) {
+                            iGuc = -Math.min(iGuc, INTAKE_KURTARMA_GERI_GUC);
+                            fGuc = 0;
+                        }
+                    } else {
+                        intakeKurtarma.sifirla();
+                    }
+                } else {
+                    intakeKurtarma.sifirla();
                 }
-                if (besliyor) {
+                if (besle && fGuc > 0) {
                     atisSay(hedefA, hedefB);
+                } else {
+                    sayac.sifirla();
                 }
-                durum = besle ? "ATES - BESLIYOR (tusu birakinca durur)"
+                durum = kurtarma == IntakeKurtarma.Asama.GERI ? "ATES - INTAKE KURTARMA: GERI"
+                        : kurtarma == IntakeKurtarma.Asama.ILERI ? "ATES - INTAKE KURTARMA: ILERI"
+                        : besle ? "ATES - BESLIYOR (tusu birakinca durur)"
                         : besliyor ? "ATES - ITILDI: robot bolgeye / nisana donene kadar feeder bekliyor"
                         : (!hazir ? (NEKTAR_SHOOTER_KAPALI ? "ATES - SHOOTER HEDEF HIZI BEKLENIYOR"
                                 : "ATES - IKI SHOOTER DA HEDEF HIZI BEKLENIYOR")
                         : "ATES - ROBOT HEDEFE DONUYOR");
             } else {
                 besliyor = false;
+                sayac.sifirla();
+                intakeKurtarma.sifirla();
                 durum = !hazir ? "HIZLANIYOR"
                         : NEKTAR_SHOOTER_KAPALI ? "HAZIR (shooter hedef hizda)" : "HAZIR (ikisi de hedef hizda)";
             }
@@ -539,32 +616,61 @@ public class Atici {
         }
     }
 
-    /** Feeder çalışırken hız düşüşlerinden atış sayar (sadece bilgi için; feeder'ı durdurmaz). */
-    private void atisSay(double hedefA, double hedefB) {
-        double enDusukFark = NEKTAR_SHOOTER_KAPALI ? hedefA - shooterA.rpm
-                : Math.max(hedefA - shooterA.rpm, hedefB - shooterB.rpm);
-        if (!dususte && enDusukFark > PcKontrol.dususEsigi) {
-            dususte = true;
-            atisSayisi++;
-            enDusukBuAtis = enDusukFark;
-        } else if (dususte) {
-            enDusukBuAtis = Math.max(enDusukBuAtis, enDusukFark);
-            sonDusus = enDusukBuAtis;
-            if (enDusukFark < PcKontrol.hazirTolerans) {
-                dususte = false;
+    // Son dörtlü kayıtta ardışık dipler arasında en küçük yükseliş 41 RPM.
+    // Sadece telemetri için tahmin. Besleme kararını bu sayaç vermez.
+    static final class RpmCukuru {
+        private static final double MIN_DUSUS = 90;
+        private static final double MIN_YUKSELIS = 35;
+        private double tepe = Double.NaN;
+        private double dip = Double.NaN;
+        double sonDusus;
+
+        boolean guncelle(double rpm, double hedef) {
+            if (hedef <= 0 || rpm <= 0) {
+                sifirla();
+                return false;
             }
+            if (Double.isNaN(tepe)) tepe = rpm;
+            if (Double.isNaN(dip)) {
+                tepe = Math.max(tepe, rpm);
+                if (tepe - rpm >= MIN_DUSUS && hedef - rpm >= MIN_DUSUS) dip = rpm;
+                return false;
+            }
+            dip = Math.min(dip, rpm);
+            if (rpm - dip < MIN_YUKSELIS) return false;
+            sonDusus = Math.max(0, hedef - dip);
+            tepe = rpm;
+            dip = Double.NaN;
+            return true;
+        }
+
+        void sifirla() {
+            tepe = Double.NaN;
+            dip = Double.NaN;
+        }
+    }
+
+    private void atisSay(double hedefA, double hedefB) {
+        double fark = hedefA - shooterA.rpm;
+        if (!NEKTAR_SHOOTER_KAPALI) fark = Math.max(fark, hedefB - shooterB.rpm);
+        if (sayac.guncelle(hedefA - fark, hedefA)) {
+            atisSayisi++;
+            sonDusus = sayac.sonDusus;
         }
     }
 
     private void kapat() {
+        intakeKurtarma.sifirla();
         besliyor = false;
         hazirlaniyor = false;
-        dususte = false;
+        sayac.sifirla();
         shooterA.sifirla();
         shooterB.sifirla();
     }
 
     public void dur() {
+        sayac.sifirla();
+        intakeKurtarma.sifirla();
         shooterA.gucVer(0);
         shooterB.gucVer(0);
         feederVer(0);
